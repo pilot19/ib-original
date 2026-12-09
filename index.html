@@ -8737,6 +8737,23 @@ async function _imgDecodeScaled(file,max){
   }finally{try{URL.revokeObjectURL(url)}catch(e){}}
 }
 function compressImg(file,max,q){return _imgDecodeScaled(file,max).then(function(c){return c.toDataURL('image/jpeg',q)})}/* v116-p：签名与输出格式不变，仅解码内核换新 */
+/* Unofficial Web Clip: explicit user gesture for iOS file sharing. */
+function ibSaveExportFile(blob,name){
+  const old=document.getElementById('ib-export-save-panel');if(old)old.remove();
+  const overlay=document.createElement('div');overlay.id='ib-export-save-panel';
+  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:24px;';
+  const panel=document.createElement('div');panel.style.cssText='width:100%;max-width:360px;background:var(--bg,#fff);color:var(--tx,#222);border-radius:18px;padding:20px;box-shadow:0 8px 40px #0003;overflow-wrap:anywhere;';
+  const title=document.createElement('div');title.textContent='备份文件已生成';title.style.cssText='font-size:18px;font-weight:600;margin-bottom:12px';panel.appendChild(title);
+  const info=document.createElement('div');info.textContent=name+' · '+(blob.size/1048576).toFixed(2)+' MB';info.style.cssText='font-size:13px;margin-bottom:12px';panel.appendChild(info);
+  const status=document.createElement('div');status.textContent='在系统分享菜单中选择「存储到文件」。';status.style.cssText='font-size:13px;margin-bottom:12px';panel.appendChild(status);
+  function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.className='btn';b.style.cssText='display:block;width:100%;min-height:44px;margin-top:8px;';b.addEventListener('click',fn);panel.appendChild(b);return b}
+  let file=null,canShare=false;
+  try{file=new File([blob],name,{type:blob.type.split(';')[0]||'application/octet-stream'});canShare=typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})}catch(e){}
+  if(canShare){const b=button('存储到文件 / 分享',async function(){b.disabled=true;try{await navigator.share({files:[file]});overlay.remove()}catch(e){if(e.name!=='AbortError')status.textContent='系统分享未完成，请重试或使用普通下载。'}finally{b.disabled=false}})}
+  else status.textContent='当前环境不支持文件分享，请使用普通下载。';
+  button('普通下载',function(){try{const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);status.textContent='已请求下载，请检查浏览器下载或文件 App。'}catch(e){status.textContent='下载失败，请重试。'}});
+  button('关闭',()=>overlay.remove());overlay.appendChild(panel);document.body.appendChild(overlay);
+}
 function downloadBlob(blob,name){
   try{
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
@@ -17011,9 +17028,9 @@ async function _mioRunExport(){
     parts.push('"exportDate":'+JSON.stringify(new Date().toISOString())+',"version":4,"origin":"mobile","appVersion":'+JSON.stringify(IB_VER)+',"noKey":'+(!!_mioNoKey)+'}');/* v86-m r3：版本号占位＋密钥档标记 */
     _mioFl();
     var blob=new Blob(chunks,{type:'application/json'});chunks=null;
-    downloadBlob(blob,'InternalBeyond_backup_'+new Date().toISOString().slice(0,10)+'_mobile'+(_mioNoKey?'_nokey':'')+'.json');
+    ibSaveExportFile(blob,'InternalBeyond_backup_'+new Date().toISOString().slice(0,10)+'_mobile'+(_mioNoKey?'_nokey':'')+'.json');
     var _unsx=SYNC_STORES.filter(function(s){return _mioSel[s]===false});
-    e.bd.insertAdjacentHTML('beforeend','<div class="mio-done">导出完成：备份文件已生成（'+(blob.size/1024/1024).toFixed(2)+' MB），请在浏览器下载中查看。'+(_unsx.length?('未勾选跳过：'+_unsx.map(function(s){return STORE_CN[s]}).join('、')+'。'):'')+'</div>');
+    e.bd.insertAdjacentHTML('beforeend','<div class="mio-done">导出完成：备份文件已生成（'+(blob.size/1024/1024).toFixed(2)+' MB），请在弹出的保存菜单中选择存储到文件或普通下载。'+(_unsx.length?('未勾选跳过：'+_unsx.map(function(s){return STORE_CN[s]}).join('、')+'。'):'')+'</div>');
   }catch(err){e.bd.insertAdjacentHTML('beforeend','<div class="mio-done" style="border-color:rgba(200,110,110,0.4)">导出失败：'+String(err&&err.message||err).slice(0,60)+'</div>')}
   _mioBusy=false;
   e.ft.innerHTML='<button class="btn primary" id="mio-cancel">完成</button>';
@@ -21908,11 +21925,7 @@ async function _cmExportTxt(fids){
   });
   if(!text){toast('没有可导出的消息');return}
   const blob=new Blob([text],{type:'text/plain;charset=utf-8'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download='chat_history_'+new Date().toISOString().slice(0,10)+'.txt';
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
-  toast('已导出 '+fids.length+' 个对话');
+  ibSaveExportFile(blob,'chat_history_'+new Date().toISOString().slice(0,10)+'.txt');
 }
 async function renderChatMgr(){
   const list=$('cm-friend-list');if(!list)return;
